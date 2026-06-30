@@ -33,7 +33,7 @@ no markdown fences, no explanation outside the JSON:
       "path": "<relative path, if applicable>",
       "destination": "<relative path, only for move>",
       "content": "<file content, only for create_file>",
-      "command": "<shell command, only for run_command — first word MUST be one of: git, python3, python, pip, pip3, node, npm, npx, mkdir, ls, cat, pwd>",
+      "command": "<shell command, only for run_command — first word MUST be one of: git, python3, python, pip, pip3, node, npm, npx, venv. No chaining (;, &, &&, |), no backticks, no $() substitution — commands run directly, not through a shell.",
       "app_name": "<app name, only for open_app>",
       "key": "<memory key, only for remember/recall>",
       "value": "<memory value, only for remember>",

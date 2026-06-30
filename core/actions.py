@@ -8,9 +8,16 @@ asks for something outside this list, it gets rejected before anything happens.
 This file is the safety boundary of the whole system. Expand it carefully.
 """
 
+import shlex
 from enum import Enum
 from typing import Optional
 from pydantic import BaseModel, Field, field_validator
+
+# Characters that only have meaning to a shell (chaining, piping, substitution,
+# redirection). We never invoke a shell (see core/executor.py), so these should
+# never appear in a command at all -- their presence means someone is trying to
+# get a shell to interpret them, or relying on shell semantics we don't provide.
+SHELL_METACHARACTERS = (";", "&", "|", "`", "$", ">", "<", "\n", "\r")
 
 
 class ActionType(str, Enum):
@@ -29,10 +36,15 @@ class ActionType(str, Enum):
 
 # Commands the model is allowed to ask for via RUN_COMMAND.
 # Anything not in this list is rejected by the executor, no matter what the LLM says.
+#
+# NOTE: deliberately limited to real, standalone executables. mkdir/ls/cat/pwd
+# were removed -- they're redundant with the dedicated CREATE_FOLDER/LIST_DIR/
+# READ_FILE action types (which are sandboxed via _resolve_safe), and on
+# Windows they're cmd.exe *builtins*, not real .exe files, so they silently
+# fail now that we run with shell=False (see core/executor.py).
 ALLOWED_COMMANDS = {
     "git", "python3", "python", "pip", "pip3",
     "node", "npm", "npx",
-    "mkdir", "ls", "cat", "pwd",
     "venv",
 }
 
@@ -53,7 +65,28 @@ class Action(BaseModel):
     def validate_command_is_allowlisted(cls, v):
         if v is None:
             return v
-        first_word = v.strip().split()[0] if v.strip() else ""
+
+        # Defense in depth: reject shell metacharacters outright, even though
+        # the executor no longer runs commands through a shell. This catches
+        # the attempt explicitly (clear error) rather than silently turning it
+        # into a literal (harmless but confusing) argument.
+        for ch in SHELL_METACHARACTERS:
+            if ch in v:
+                raise ValueError(
+                    f"Command contains shell metacharacter {ch!r}, which is not allowed. "
+                    f"Commands are executed directly (no shell), so chaining, piping, "
+                    f"redirection, and substitution are not supported."
+                )
+
+        try:
+            tokens = shlex.split(v)
+        except ValueError as e:
+            raise ValueError(f"Could not parse command: {e}")
+
+        if not tokens:
+            raise ValueError("Empty command")
+
+        first_word = tokens[0]
         if first_word not in ALLOWED_COMMANDS:
             raise ValueError(
                 f"Command '{first_word}' is not in the allowlist. "

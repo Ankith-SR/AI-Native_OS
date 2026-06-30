@@ -6,6 +6,7 @@ drive this at all in v0.
 """
 
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -100,11 +101,20 @@ class Executor:
         return ExecutionResult(True, f"Deleted {p.relative_to(SANDBOX_ROOT)}")
 
     def _handle_run_command(self, action: Action) -> ExecutionResult:
-        # Action validation already enforced the command allowlist (see core/actions.py).
-        # We additionally force the working directory to be inside the sandbox.
+        # Action validation already enforced the command allowlist on the
+        # tokenized argv[0] and rejected shell metacharacters (see
+        # core/actions.py). We run with shell=False and the already-tokenized
+        # argv list -- there is no shell here to interpret ';', '&', '&&',
+        # '|', backticks, or '$()', so even if a malicious string slipped
+        # past validation it can't chain into a second command.
+        try:
+            tokens = shlex.split(action.command)
+        except ValueError as e:
+            return ExecutionResult(False, f"Could not parse command: {e}")
+
         result = subprocess.run(
-            action.command,
-            shell=True,
+            tokens,
+            shell=False,
             cwd=SANDBOX_ROOT,
             capture_output=True,
             text=True,

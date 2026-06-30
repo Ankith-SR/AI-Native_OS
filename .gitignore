@@ -40,3 +40,4 @@ ENV/
 # OS
 .DS_Store
 Thumbs.db
+stress_test_results.json

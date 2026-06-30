@@ -20,8 +20,10 @@ by core/executor.py before execution.
 
 - Plain language -> structured JSON plan (max 5 steps) -> your confirmation -> execution
 - Actions: create/list/move/delete files & folders, read files, run a whitelisted
-  set of shell commands (git, python, pip, node, npm, mkdir, ls, cat, pwd),
-  remember/recall simple facts
+  set of real executables (git, python, pip, node, npm, npx, venv) with no shell
+  involved - commands are tokenized and run directly (shell=False), so chaining
+  (`;`, `&`, `&&`, `|`), backticks, and `$()` substitution are rejected before
+  execution, not just discouraged by prompting. remember/recall simple facts.
 - Every action is logged to data/memory.db (SQLite)
 - open_app is currently a stub - deliberately not wired to real app-launching yet
 
@@ -39,6 +41,20 @@ core/llm.py      - Talks to local Ollama, validates JSON against the Plan schema
 core/actions.py  - The actual safety boundary: fixed action types + command allowlist
 core/executor.py - Runs validated actions, sandboxed to AI_OS_SANDBOX
 core/memory.py   - SQLite key-value facts + full action history log
+
+## Testing
+
+`stress_test.py` (repo root) stress-tests the safety boundary directly,
+independent of whether the LLM would ever suggest something dangerous:
+
+    py stress_test.py --skip-llm   # boundary tests only, no Ollama needed
+    py stress_test.py              # also runs multi-step/ambiguous intents through the LLM
+
+It covers path traversal, command injection, and command-allowlist edge cases,
+and reports which layer caught each one (Pydantic validation, sandbox path
+check, or "nothing caught it"). Results are written to
+stress_test_results.json. Run this after any change to core/actions.py or
+core/executor.py.
 
 ## Contributing
 
