@@ -29,7 +29,7 @@ def format_plan(plan) -> str:
     lines = [f"Plan: {plan.summary}", ""]
     for i, step in enumerate(plan.steps, 1):
         lines.append(f"  {i}. [{step.type.value}] {step.reasoning}")
-        for field in ("path", "destination", "command", "app_name", "key"):
+        for field in ("path", "destination", "command", "app_name", "key", "question"):
             val = getattr(step, field, None)
             if val:
                 lines.append(f"     {field}: {val}")
@@ -68,6 +68,13 @@ def main():
         print("\n" + format_plan(plan))
 
         if all(s.type.value == "none" for s in plan.steps):
+            continue
+
+        if any(s.type.value == "clarify" for s in plan.steps):
+            # Schema guarantees a clarify step is always alone in the plan
+            # (see Plan.clarify_must_be_alone), so nothing else is queued up
+            # behind it. Just surface the question and wait for the user's
+            # next message -- don't show a confirm prompt for a non-action.
             continue
 
         confirm = input("\nExecute this plan? [y/N] ").strip().lower()

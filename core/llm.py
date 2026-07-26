@@ -29,7 +29,7 @@ no markdown fences, no explanation outside the JSON:
 {
   "steps": [
     {
-      "type": "<one of: create_folder, create_file, list_dir, move, delete, read_file, run_command, open_app, remember, recall, none>",
+      "type": "<one of: create_folder, create_file, list_dir, move, delete, read_file, run_command, open_app, remember, recall, none, clarify>",
       "path": "<relative path, if applicable>",
       "destination": "<relative path, only for move>",
       "content": "<file content, only for create_file>",
@@ -37,6 +37,7 @@ no markdown fences, no explanation outside the JSON:
       "app_name": "<app name, only for open_app>",
       "key": "<memory key, only for remember/recall>",
       "value": "<memory value, only for remember>",
+      "question": "<only for clarify: the question to ask the user>",
       "reasoning": "<one sentence: why this step serves the user's intent>"
     }
   ],
@@ -50,6 +51,19 @@ Rules:
   return a single step with type "none" and put your answer in "reasoning".
 - Only use run_command for the allowlisted commands above. Never invent other commands.
 - Be conservative: prefer fewer, safer steps over clever multi-step chains.
+
+- NEVER GUESS AT AN AMBIGUOUS TARGET. If the intent doesn't give you enough to pick a
+  concrete, specific path, filename, command, or value, do not invent one and do not
+  fabricate a script, file, or target that was never mentioned. Instead, return a
+  single step with type "clarify" and put your question in "question". Examples of
+  when to use "clarify" instead of guessing:
+    - Vague references with no antecedent: "clean this up", "delete the old one",
+      "open my project" (which project? which file counts as "old" or "temp"?).
+    - A required value is missing: "remember my favorite color" (remember it as WHAT?).
+    - A recall/read request with no way to know which key or file is meant.
+  A "clarify" step must be the ONLY step in the plan — do not pair it with other
+  actions "just in case". It is always better to ask than to guess wrong on a
+  destructive or hard-to-reverse action (delete, move, run_command).
 """
 
 

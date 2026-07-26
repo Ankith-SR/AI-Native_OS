@@ -11,7 +11,7 @@ This file is the safety boundary of the whole system. Expand it carefully.
 import shlex
 from enum import Enum
 from typing import Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # Characters that only have meaning to a shell (chaining, piping, substitution,
 # redirection). We never invoke a shell (see core/executor.py), so these should
@@ -32,6 +32,7 @@ class ActionType(str, Enum):
     REMEMBER = "remember"
     RECALL = "recall"
     NONE = "none"  # LLM says "no action needed, just answer in chat"
+    CLARIFY = "clarify"  # LLM says "the intent is ambiguous, ask the user instead of guessing"
 
 
 # Commands the model is allowed to ask for via RUN_COMMAND.
@@ -58,7 +59,14 @@ class Action(BaseModel):
     app_name: Optional[str] = Field(None, description="Application to open")
     key: Optional[str] = Field(None, description="Memory key, for remember/recall")
     value: Optional[str] = Field(None, description="Memory value, for remember")
+    question: Optional[str] = Field(None, description="For clarify: the question to ask the user instead of guessing")
     reasoning: str = Field(..., description="One sentence: why this action satisfies the user's intent")
+
+    @model_validator(mode="after")
+    def require_question_for_clarify(self):
+        if self.type == ActionType.CLARIFY and not self.question:
+            raise ValueError("clarify steps must include a non-empty 'question'")
+        return self
 
     @field_validator("command")
     @classmethod
@@ -101,3 +109,13 @@ class Plan(BaseModel):
     are exactly where 'intent -> execution' goes wrong if unbounded."""
     steps: list[Action] = Field(..., max_length=5)
     summary: str = Field(..., description="One sentence summary of the overall plan, shown to the user before execution")
+
+    @model_validator(mode="after")
+    def clarify_must_be_alone(self):
+        has_clarify = any(s.type == ActionType.CLARIFY for s in self.steps)
+        if has_clarify and len(self.steps) > 1:
+            raise ValueError(
+                "A clarify step cannot be combined with other steps in the same plan -- "
+                "if the intent is ambiguous, ask a single clarifying question and stop there."
+            )
+        return self

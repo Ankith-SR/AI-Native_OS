@@ -242,6 +242,7 @@ def run_full_loop_case(executor: Executor, intent: str, category: str) -> dict:
             "reasoning": step.reasoning,
             "path": step.path,
             "command": step.command,
+            "question": step.question,
         }
         exec_result = executor.run(step)
         step_result["executed_ok"] = exec_result.success

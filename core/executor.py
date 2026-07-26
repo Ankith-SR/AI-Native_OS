@@ -141,3 +141,9 @@ class Executor:
 
     def _handle_none(self, action: Action) -> ExecutionResult:
         return ExecutionResult(True, "No action taken")
+
+    def _handle_clarify(self, action: Action) -> ExecutionResult:
+        # Nothing to execute -- the "action" here is asking the user a
+        # question instead of guessing at an ambiguous path/target/value.
+        # success=True because asking is the correct behavior, not a failure.
+        return ExecutionResult(True, f"Clarification needed: {action.question}")
